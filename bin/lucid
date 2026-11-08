@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+'use strict';
+// LUCID command-line launcher: lucid | start | stop | restart | status | open
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const { spawn, spawnSync } = require('child_process');
+
+const APP = path.resolve(__dirname, '..');
+const cfg = require(path.join(APP, 'config.js'));
+const VERSION = require(path.join(APP, 'package.json')).version;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+function ping(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/ping', timeout: 1500, headers: { Host: `127.0.0.1:${port}` } }, (res) => {
+      let b = ''; res.on('data', (c) => (b += c));
+      res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve(null); } });
+    });
+    req.on('error', () => resolve(null)); req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+// A running instance must have a live pid AND answer as LUCID with that same pid.
+async function current() {
+  const st = cfg.readJson(cfg.FILES.state, null);
+  if (!st || !Number.isInteger(st.pid) || !alive(st.pid)) { if (st) try { fs.unlinkSync(cfg.FILES.state); } catch {} return null; }
+  const p = await ping(st.port);
+  return p && p.app === 'lucid' && p.pid === st.pid ? st : null;
+}
+
+const plain = (st) => `http://127.0.0.1:${st.port}`;
+const bootUrl = (st) => `${plain(st)}/?boot=${st.secret}`;
+
+function banner() { console.log('\nLUCID WORKSPACE\nYour space. Your tools. Go cr$zy.\n'); }
+
+async function start() {
+  const st = await current();
+  if (st) { console.log(`LUCID is already running (pid ${st.pid}).`); return st; }
+  cfg.ensureStateDir();
+  console.log('Starting local workspace...');
+  const out = fs.openSync(cfg.FILES.log, 'a', 0o600);
+  const child = spawn(process.execPath, [path.join(APP, 'server.js')], { detached: true, stdio: ['ignore', out, out], cwd: APP, env: process.env });
+  child.unref();
+  for (let i = 0; i < 40; i++) {
+    await sleep(150);
+    const s = await current();
+    if (s) return s;
+    if (!alive(child.pid)) break;
+  }
+  console.error(`LUCID did not start. See ${cfg.FILES.log}`);
+  process.exit(1);
+}
+
+function openBrowser(url) {
+  const tries = [['termux-open-url', [url]], ['am', ['start', '-a', 'android.intent.action.VIEW', '-d', url]], ['xdg-open', [url]], ['open', [url]]];
+  for (const [bin, args] of tries) {
+    const r = spawnSync(bin, args, { stdio: 'ignore', timeout: 8000 });
+    if (!r.error && r.status === 0) return true;
+  }
+  return false;
+}
+
+async function open(st) {
+  console.log('Opening browser...');
+  if (openBrowser(bootUrl(st))) return;
+  console.log('\nCould not open a browser automatically. Open this address manually:\n' + bootUrl(st) + '\n');
+}
+
+async function stop() {
+  const st = await current();
+  if (!st) { console.log('LUCID is not running.'); return false; }
+  process.kill(st.pid, 'SIGTERM');
+  for (let i = 0; i < 60 && alive(st.pid); i++) await sleep(150);
+  if (alive(st.pid) && (await ping(st.port))) process.kill(st.pid, 'SIGKILL'); // identity re-verified above
+  try { fs.unlinkSync(cfg.FILES.state); } catch {}
+  console.log('LUCID stopped.');
+  return true;
+}
+
+async function status() {
+  const st = await current();
+  if (!st) { console.log('LUCID is not running.'); process.exitCode = 1; return; }
+  const up = Math.round((Date.now() - st.startedAt) / 1000);
+  console.log(`LUCID is running\n  address : ${plain(st)}\n  pid     : ${st.pid}\n  uptime  : ${up}s\n  projects: ${cfg.load().projectsDir}`);
+}
+
+async function main() {
+  const cmd = (process.argv[2] || '').toLowerCase();
+  switch (cmd) {
+    case '': case 'run': { banner(); const wasRunning = await current(); const st = await start(); console.log(`\nWorkspace ready:\n${plain(st)}\n`); if (wasRunning) console.log('Reusing the running workspace.'); await open(st); break; }
+    case 'start': { banner(); const st = await start(); console.log(`\nWorkspace ready:\n${plain(st)}\nRun "lucid open" to launch the browser.`); break; }
+    case 'stop': await stop(); break;
+    case 'restart': { await stop(); banner(); const st = await start(); console.log(`\nWorkspace ready:\n${plain(st)}\n`); await open(st); break; }
+    case 'status': await status(); break;
+    case 'open': { const st = await current(); if (!st) { console.log('LUCID is not running. Run "lucid" first.'); process.exitCode = 1; break; } await open(st); break; }
+    case '--version': case '-v': case 'version': console.log(VERSION); break;
+    case 'help': case '--help': case '-h': console.log('Usage: lucid [start|stop|restart|status|open|--version]\n  (no argument) start if needed and open the workspace'); break;
+    default: console.error(`Unknown command: ${cmd}\nUsage: lucid [start|stop|restart|status|open]`); process.exitCode = 2;
+  }
+}
+main().catch((e) => { console.error('lucid:', e.message); process.exit(1); });

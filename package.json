@@ -1,0 +1,11 @@
+{
+  "name": "lucid",
+  "version": "1.0.0",
+  "description": "LUCID - personal developer workspace for Termux. Your space. Your tools. Go cr$zy.",
+  "private": true,
+  "license": "UNLICENSED",
+  "bin": { "lucid": "bin/lucid" },
+  "scripts": { "start": "node server.js", "test": "node test/smoke.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {}
+}

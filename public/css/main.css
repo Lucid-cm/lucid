@@ -1,0 +1,52 @@
+:root {
+  --background: #090A09;
+  --sidebar: #101210;
+  --surface: #151815;
+  --surface-hover: #1B201B;
+  --border: #242924;
+  --text-primary: #F0F2EE;
+  --text-secondary: #929A91;
+  --accent: #FFD5A8;
+  --accent-orange: #FF9B55;
+  --success: #78C99B;
+  --danger: #E57B7B;
+  --warn: #E8C468;
+  --focus: rgba(255, 155, 85, .55);
+  --sel: rgba(255, 155, 85, .22);
+  --font-ui: Inter, "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Space Grotesk", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace;
+  --topbar-h: 44px;
+  --activity-w: 48px;
+  --side-w: 288px;
+  --panel-h: 230px;
+  --nav-h: 56px;
+  --r: 6px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--background); color: var(--text-primary);
+  font: 13.5px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent; overflow: hidden;
+  padding-top: var(--safe-t);
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+a { color: var(--accent); }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; letter-spacing: -.01em; }
+code, kbd, pre, .mono { font-family: var(--font-mono); }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+::selection { background: var(--sel); }
+* { scrollbar-width: thin; scrollbar-color: #2c332c transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #2c332c; border-radius: 8px; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ic.sm { width: 15px; height: 15px; }
+.muted { color: var(--text-secondary); }
+.ok { color: var(--success); } .bad { color: var(--danger); } .warn { color: var(--warn); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

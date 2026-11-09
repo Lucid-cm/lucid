@@ -17,7 +17,7 @@
   async function draw() {
     const head = L.$('#panel-tabs'), body = L.$('#panel-body');
     head.innerHTML = TABS.map(([id, l]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-t="${id}">${l}</button>`).join('');
-    L.$('#panel-actions').innerHTML = tab === 'terminal' || tab === 'servers' || tab === 'git' ? `<button class="icon-btn" id="p-clear" aria-label="Clear">${L.ic('close')}</button>` : `<button class="icon-btn" id="p-clear" aria-label="Refresh">${L.ic('refresh')}</button>`;
+    L.$('#panel-actions').innerHTML = tab === 'terminal' || tab === 'servers' || tab === 'git' ? `<button class="icon-btn" id="p-clear" aria-label="Clear output" title="Clear output">${L.ic('trash')}</button>` : `<button class="icon-btn" id="p-clear" aria-label="Refresh">${L.ic('refresh')}</button>`;
     if (tab === 'terminal') {
       const keep = L.$('#t-in') ? L.$('#t-in').value : '';
       body.innerHTML = `<div class="term"><div class="term-out">${out.map(line).join('')}</div><form class="term-in" id="t-form" autocomplete="off"><span class="muted">$</span><input id="t-in" value="${L.esc(keep)}" placeholder="command" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;background:none;border:0;color:inherit;font:inherit;outline:none"></form></div>`;
@@ -33,4 +33,31 @@
   L.$('#btn-panel').onclick = L.togglePanel;
   L.$('#panel-close').onclick = () => document.body.classList.remove('panel-open');
   L.$('#panel').addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; draw(); } else if (e.target.closest('#p-clear')) { if (tab === 'terminal') out.length = 0; else if (tab !== 'system') L.logs[tab].length = 0; draw(); } });
+})();
+
+// Floating window behaviour for the panel: drag by the grip, resize from the corner, minimise, dock back.
+(function () {
+  const P = L.$('#panel'), head = P.querySelector('.panel-head'), KEY = 'lucid.panel';
+  const st = document.createElement('style');
+  st.textContent = `#panel.floating{position:fixed!important;z-index:60;border:1px solid #343b34;border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+#panel.min{height:auto!important;min-height:0!important}#panel.min #panel-body,#panel.min #panel-rz{display:none!important}
+#panel-grip{flex:none;width:44px;height:40px;display:grid;place-items:center;cursor:grab;touch-action:none;color:var(--text-secondary)}
+#panel-rz{display:none;position:absolute;right:0;bottom:0;width:30px;height:30px;touch-action:none;cursor:nwse-resize;z-index:2;background:linear-gradient(135deg,transparent 52%,#566056 52%,#566056 60%,transparent 60%,transparent 72%,#566056 72%,#566056 80%,transparent 80%)}
+#panel.floating #panel-rz{display:block}.sb-m{font-size:13px}`;
+  document.head.appendChild(st);
+  const grip = document.createElement('div'); grip.id = 'panel-grip'; grip.title = 'Drag to move the panel'; grip.setAttribute('aria-label', 'Drag panel'); grip.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3" stroke-linecap="round"/></svg>';
+  const rz = document.createElement('div'); rz.id = 'panel-rz'; rz.title = 'Drag to resize'; P.appendChild(rz);
+  const mk = (id, icon, label) => { const b = document.createElement('button'); b.className = 'icon-btn'; b.id = id; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = L.ic(icon); return b; };
+  const min = mk('panel-min', 'minus', 'Minimise panel'), dock = mk('panel-dock', 'down', 'Dock panel to the bottom');
+  head.prepend(grip); head.insertBefore(min, L.$('#panel-close')); head.insertBefore(dock, L.$('#panel-close'));
+  const set = (l, t, w, h) => { const W = innerWidth, H = innerHeight; w = Math.min(Math.max(w, 220), W); h = Math.min(Math.max(h, 120), H - 8); l = Math.min(Math.max(l, 0), W - w); t = Math.min(Math.max(t, 0), H - 56); Object.assign(P.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto' }); };
+  const float = () => { if (P.classList.contains('floating')) return; const r = P.getBoundingClientRect(); P.classList.add('floating'); set(r.left, r.top, r.width, r.height); };
+  const save = () => { try { const r = P.getBoundingClientRect(); localStorage.setItem(KEY, JSON.stringify({ l: r.left, t: r.top, w: r.width, h: P.classList.contains('min') ? (P._h || r.height) : r.height })); } catch { /* storage unavailable */ } };
+  const ctx = (e) => { float(); return { x: e.clientX, y: e.clientY, r: P.getBoundingClientRect() }; };
+  L.drag(grip, ctx, (e, c) => set(c.r.left + e.clientX - c.x, c.r.top + e.clientY - c.y, c.r.width, c.r.height), save);
+  L.drag(rz, ctx, (e, c) => set(c.r.left, c.r.top, c.r.width + e.clientX - c.x, c.r.height + e.clientY - c.y), save);
+  min.onclick = () => { float(); if (!P.classList.contains('min')) P._h = P.getBoundingClientRect().height; P.classList.toggle('min'); save(); };
+  dock.onclick = () => { P.classList.remove('floating', 'min'); P.removeAttribute('style'); try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
+  try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v) { P.classList.add('floating'); set(v.l, v.t, v.w, v.h); } } catch { /* ignore */ }
+  addEventListener('resize', () => { if (P.classList.contains('floating')) { const r = P.getBoundingClientRect(); set(r.left, r.top, r.width, r.height); } });
 })();

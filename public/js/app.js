@@ -28,6 +28,8 @@ L.dialog = ({ title, body = '', fields = [], ok = 'OK', danger = false, cancel =
   const d = $('#dialog');
   d.innerHTML = `<div class="dialog-box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${body ? `<p class="muted">${body}</p>` : ''}${fields.map((f, i) => `<div class="form-row"><label class="muted" for="df${i}">${esc(f.label)}</label><input class="field" id="df${i}" value="${esc(f.value || '')}" placeholder="${esc(f.placeholder || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}<div class="actions" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-x="0">${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-x="1">${esc(ok)}</button></div></div>`;
   d.hidden = false;
+  const box = $('.dialog-box', d), h = $('h3', d); h.style.cssText = 'cursor:grab;touch-action:none;user-select:none'; h.title = 'Drag to move';
+  L.drag(h, (e) => ({ x: e.clientX, y: e.clientY, ox: box._x || 0, oy: box._y || 0 }), (e, c) => { box._x = c.ox + e.clientX - c.x; box._y = c.oy + e.clientY - c.y; box.style.transform = `translate(${box._x}px,${box._y}px)`; });
   const done = (v) => { d.hidden = true; d.innerHTML = ''; document.removeEventListener('keydown', key, true); resolve(v); };
   const val = () => fields.length ? fields.map((_, i) => $('#df' + i).value) : true;
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') done(val()); };
@@ -41,6 +43,15 @@ L.confirm = (title, body, ok = 'Confirm', danger = true) => L.dialog({ title, bo
 // Polling that pauses while the tab is hidden.
 L.every = (fn, ms) => { const id = setInterval(() => { if (!document.hidden) fn(); }, ms); L.timers.add(id); return () => { clearInterval(id); L.timers.delete(id); }; };
 L.clearTimers = () => { L.timers.forEach(clearInterval); L.timers.clear(); };
+
+// Pointer-based drag (mouse + touch + pen). start(e) returns a context, move(e, ctx) is called per move.
+L.drag = (el, start, move, end) => el.addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return; e.preventDefault(); el.setPointerCapture(e.pointerId);
+  const ctx = start(e);
+  const mv = (ev) => move(ev, ctx);
+  const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (end) end(ctx); };
+  el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+});
 
 L.section = (id, def) => { L.sections[id] = def; };
 L.refresh = () => L.render();

@@ -58,22 +58,33 @@
     v.innerHTML = `<div class="editor-head"><button class="icon-btn" id="e-back" aria-label="Back">${L.ic('up')}</button><span class="path">${L.esc(f.path)}${ro ? ' · read-only (secrets masked)' : ''}</span><span id="e-dirty" class="muted"></span><button class="btn sm primary" id="e-save" ${ro ? 'disabled' : ''}>${L.ic('save', 'sm')} Save</button></div>
       <div class="editor"><pre class="gutter" id="e-gut"></pre><div class="codewrap"><pre id="e-pre" aria-hidden="true"></pre><textarea id="e-ta" spellcheck="false" autocapitalize="off" autocomplete="off" ${ro ? 'readonly' : ''}></textarea></div></div>`;
     const ta = L.$('#e-ta'), pre = L.$('#e-pre'), gut = L.$('#e-gut'); ta.value = f.content;
-    let n = 0, raf = 0;
+    let n = 0, raf = 0, timer = 0, busy = false, auto = !!(L.cfg && L.cfg.autosave) && !ro;
+    const delay = (L.cfg && L.cfg.autosaveDelayMs) || 1500, mark = (t) => { const m = L.$('#e-dirty'); if (m) m.textContent = t; };
     const paint = () => { pre.innerHTML = hl(ta.value, name); const c = ta.value.split('\n').length; if (c !== n) { n = c; gut.textContent = Array.from({ length: c }, (_, i) => i + 1).join('\n'); } };
     const sync = () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
     paint();
-    ta.addEventListener('input', () => { dirty = true; L.$('#e-dirty').textContent = 'unsaved'; cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); });
+    ta.addEventListener('input', () => { dirty = true; mark(auto ? 'autosave pending…' : 'unsaved'); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); if (auto) { clearTimeout(timer); timer = setTimeout(() => save(true), delay); } });
+    if (auto) mark('autosave on');
     ta.addEventListener('scroll', sync);
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
       if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); }
     });
-    async function save() {
-      if (ro) return;
-      try { const r = await L.api('fs/write', { method: 'PUT', body: { path: f.path, content: ta.value, mtime: f.mtime } }); f.mtime = r.mtime; dirty = false; L.$('#e-dirty').textContent = 'saved'; L.toast('Saved ' + name, 'ok'); L.log('git', 'Saved ' + f.path); }
-      catch (e) { if (e.status === 409) { if (await L.confirm('File changed on disk', 'It was modified outside LUCID. Overwrite it with your version?', 'Overwrite')) { f.mtime = undefined; save(); } } else L.fail(e); }
+    async function save(silent) {
+      if (ro || busy) return; clearTimeout(timer); busy = true; const text = ta.value;
+      try {
+        const r = await L.api('fs/write', { method: 'PUT', body: { path: f.path, content: text, mtime: f.mtime } }); f.mtime = r.mtime;
+        dirty = ta.value !== text; mark(dirty ? 'unsaved' : silent === true ? 'autosaved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'saved');
+        if (silent !== true) L.toast('Saved ' + name, 'ok'); L.log('git', (silent === true ? 'Autosaved ' : 'Saved ') + f.path);
+        if (dirty && auto) timer = setTimeout(() => save(true), delay);
+      } catch (e) {
+        if (e.status === 409) {
+          if (silent === true) { auto = false; mark('autosave paused: file changed on disk'); L.toast('Autosave paused: this file changed on disk. Press Save to choose.', 'err'); }
+          else if (await L.confirm('File changed on disk', 'It was modified outside LUCID. Overwrite it with your version?', 'Overwrite')) { f.mtime = undefined; busy = false; return save(); }
+        } else { if (silent === true) mark('autosave failed'); L.fail(e); }
+      } finally { busy = false; }
     }
     L.$('#e-save').onclick = save;
-    L.$('#e-back').onclick = async () => { if (await guard()) { dirty = false; L.go('explorer', { file: null }); } };
+    L.$('#e-back').onclick = async () => { if (auto && dirty) await save(true); if (await guard()) { dirty = false; L.go('explorer', { file: null }); } };
   }
 })();

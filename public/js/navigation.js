@@ -66,11 +66,28 @@
       v.innerHTML = `<div class="home"><div class="section-title">Settings</div>
         <div class="form-row"><label class="muted">Projects directory (only this folder is ever accessed)</label><input class="field" id="set-dir" value="${L.esc(c.projectsDir)}"></div>
         <label class="muted"><input type="checkbox" id="set-create"> Create if missing</label>
-        <div class="actions" style="margin:12px 0 22px"><button class="btn primary" id="set-save">${L.ic('save', 'sm')} Save</button></div>
+        <div class="section-title" style="margin-top:18px">Editor</div>
+        <label class="muted"><input type="checkbox" id="set-auto" ${c.autosave ? 'checked' : ''}> Autosave files while I type</label>
+        <div class="form-row"><label class="muted" for="set-delay">Save after I stop typing for</label><select class="field" id="set-delay">${[[500, '0.5 seconds'], [1500, '1.5 seconds'], [3000, '3 seconds'], [5000, '5 seconds']].map(([v, l]) => `<option value="${v}" ${v === c.autosaveDelayMs ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="actions" style="margin:12px 0 22px"><button class="btn primary" id="set-save">${L.ic('save', 'sm')} Save settings</button></div>
+        <div class="section-title">Backup and restore</div>
+        <p class="muted">Export your LUCID settings (projects folder, port, autosave) to move them to another phone. No tokens, keys or file contents are included.</p>
+        <div class="actions" style="flex-wrap:wrap;margin-bottom:22px"><button class="btn" id="set-exp-json">${L.ic('down', 'sm')} Export JSON</button><button class="btn" id="set-exp-db">${L.ic('down', 'sm')} Export .db</button><button class="btn" id="set-imp">${L.ic('up', 'sm')} Import</button><input type="file" id="set-file" accept=".json,.db,application/json" hidden></div>
         <div class="kv"><div class="muted">Host</div><div>${L.esc(c.host)} (loopback only)</div><div class="muted">Port</div><div>${c.port}</div><div class="muted">Platform</div><div>${L.esc(s.platform)}${s.termux ? ' · Termux' : ''}</div></div>
         <div class="notice" style="margin-top:16px">Change the port by editing <code>~/.lucid/config.json</code> and running <code>lucid restart</code>. A full interactive terminal is a planned enhancement; the terminal panel is a restricted command runner.</div>
         <div class="actions" style="margin-top:16px"><button class="btn danger" id="set-stop">Stop LUCID</button></div></div>`;
-      L.$('#set-save').onclick = async () => { try { await L.api('config', { method: 'PUT', body: { projectsDir: L.$('#set-dir').value.trim(), create: L.$('#set-create').checked } }); L.toast('Saved', 'ok'); L.state.project = null; } catch (e) { L.fail(e); } };
+      L.$('#set-save').onclick = async () => { try { await L.api('config', { method: 'PUT', body: { projectsDir: L.$('#set-dir').value.trim(), create: L.$('#set-create').checked, autosave: L.$('#set-auto').checked, autosaveDelayMs: Number(L.$('#set-delay').value) } }); L.cfg = await L.api('config'); L.toast('Saved', 'ok'); L.state.project = null; } catch (e) { L.fail(e); } };
+      const b64 = (buf) => { let b = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(b); };
+      const exp = async (fmt) => { try { const r = await L.api('config/export', { q: { format: fmt } }); const bin = atob(r.data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const url = URL.createObjectURL(new Blob([u], { type: fmt === 'db' ? 'application/octet-stream' : 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = r.filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); L.toast('Exported ' + r.filename, 'ok'); } catch (e) { L.fail(e); } };
+      L.$('#set-exp-json').onclick = () => exp('json'); L.$('#set-exp-db').onclick = () => exp('db');
+      L.$('#set-imp').onclick = () => L.$('#set-file').click();
+      L.$('#set-file').onchange = async (e) => {
+        const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+        if (f.size > 500 * 1024) return L.toast('File too large', 'err');
+        const fmt = /\.db$/i.test(f.name) ? 'db' : 'json';
+        if (!(await L.confirm('Import settings?', 'This replaces your current LUCID settings with the ones in <b>' + L.esc(f.name) + '</b>.', 'Import', false))) return;
+        try { const r = await L.api('config/import', { method: 'POST', body: { format: fmt, data: b64(await f.arrayBuffer()) } }); L.cfg = await L.api('config'); L.toast('Imported: ' + r.applied.join(', ') + (r.skipped.length ? ' · skipped: ' + r.skipped.join(', ') : '') + (r.needsRestart ? ' · run "lucid restart" for the new port' : ''), 'ok'); L.state.project = null; L.render(); } catch (er) { L.fail(er); }
+      };
       L.$('#set-stop').onclick = async () => { if (await L.confirm('Stop LUCID?', 'Managed development servers will be stopped. Run "lucid" to start again.', 'Stop')) { try { await L.api('shutdown', { method: 'POST', body: {} }); } catch { /* expected */ } L.setStatus(false, 'Stopped'); } };
     },
   });
@@ -79,5 +96,5 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); L.openPalette(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); L.togglePanel(); }
   });
-  L.boot = () => { L.go('home'); L.every(() => L.api('servers').then((r) => { const n = r.servers.filter((s) => s.status === 'running').length; if (n !== L.runningCount) { L.runningCount = n; L.renderNav(); } }).catch(() => {}), 15000); };
+  L.boot = () => { L.api('config').then((c) => { L.cfg = c; }).catch(() => {}); L.go('home'); L.every(() => L.api('servers').then((r) => { const n = r.servers.filter((s) => s.status === 'running').length; if (n !== L.runningCount) { L.runningCount = n; L.renderNav(); } }).catch(() => {}), 15000); };
 })();

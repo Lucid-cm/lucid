@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
+const sio = require('./lib/settings-io');
 const sec = require('./lib/security');
 const projects = require('./lib/projects');
 const fsx = require('./lib/filesystem');
@@ -60,17 +61,38 @@ const route = (method, pattern, handler) => routes.push({ method, re: new RegExp
 const str = (v, name) => { if (typeof v !== 'string' || !v) throw new HttpError(400, `Missing ${name}.`); return v; };
 
 route('GET', '/api/session', async () => ({ ok: true, version: require('./package.json').version }));
-route('GET', '/api/config', async () => ({ projectsDir: config.projectsDir, port, host: HOST, exists: fs.existsSync(config.projectsDir) }));
+route('GET', '/api/config', async () => ({ projectsDir: config.projectsDir, port, host: HOST, exists: fs.existsSync(config.projectsDir), autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs }));
 route('PUT', '/api/config', async ({ body }) => {
-  const dir = str(body.projectsDir, 'projectsDir');
-  if (!path.isAbsolute(dir) || dir.includes('\0')) throw new HttpError(400, 'Use an absolute path.');
-  const resolved = path.resolve(dir);
-  if (resolved === path.parse(resolved).root) throw new HttpError(400, 'The filesystem root cannot be a projects directory.');
-  if (body.create === true) fs.mkdirSync(resolved, { recursive: true });
-  let st; try { st = fs.statSync(resolved); } catch { throw new HttpError(404, 'Directory does not exist. Enable "create if missing" or create it first.'); }
-  if (!st.isDirectory()) throw new HttpError(400, 'Not a directory.');
-  config = cfg.save({ projectsDir: resolved });
-  return { projectsDir: config.projectsDir };
+  const patch = {};
+  if (body.projectsDir !== undefined) {
+    const dir = str(body.projectsDir, 'projectsDir');
+    if (!path.isAbsolute(dir) || dir.includes('\0')) throw new HttpError(400, 'Use an absolute path.');
+    const resolved = path.resolve(dir);
+    if (resolved === path.parse(resolved).root) throw new HttpError(400, 'The filesystem root cannot be a projects directory.');
+    if (body.create === true) fs.mkdirSync(resolved, { recursive: true });
+    let st; try { st = fs.statSync(resolved); } catch { throw new HttpError(404, 'Directory does not exist. Enable "create if missing" or create it first.'); }
+    if (!st.isDirectory()) throw new HttpError(400, 'Not a directory.');
+    patch.projectsDir = resolved;
+  }
+  if (body.autosave !== undefined) { if (typeof body.autosave !== 'boolean') throw new HttpError(400, 'autosave must be true or false.'); patch.autosave = body.autosave; }
+  if (body.autosaveDelayMs !== undefined) { const n = Number(body.autosaveDelayMs); if (!Number.isInteger(n) || n < 500 || n > 10000) throw new HttpError(400, 'Autosave delay must be 500 to 10000 ms.'); patch.autosaveDelayMs = n; }
+  if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to change.');
+  config = cfg.save(patch);
+  return { projectsDir: config.projectsDir, autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs };
+});
+route('GET', '/api/config/export', async ({ query }) => {
+  const fmt = query.get('format') === 'db' ? 'db' : 'json';
+  const buf = fmt === 'db' ? sio.exportDb(config) : sio.exportJson(config);
+  return { filename: 'lucid-config.' + fmt, format: fmt, data: buf.toString('base64') };
+});
+route('POST', '/api/config/import', async ({ body }) => {
+  const fmt = body.format === 'db' ? 'db' : 'json';
+  const buf = Buffer.from(str(body.data, 'data'), 'base64');
+  let parsed; try { parsed = fmt === 'db' ? sio.parseDb(buf) : sio.parseJson(buf); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+  const { patch, applied, skipped } = sio.sanitize(parsed);
+  if (!applied.length) throw new HttpError(400, 'Nothing usable in that file' + (skipped.length ? ' (skipped: ' + skipped.join(', ') + ')' : '') + '.');
+  config = cfg.save(patch);
+  return { applied, skipped, needsRestart: applied.includes('port') && patch.port !== port };
 });
 route('GET', '/api/system', async () => system.info({ root: root(), port }));
 

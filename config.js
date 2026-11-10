@@ -17,6 +17,8 @@ const FILES = {
 const DEFAULTS = {
   projectsDir: path.join(HOME, 'projects'),
   port: 4173,
+  autosave: false,
+  autosaveDelayMs: 1500,
 };
 
 const LIMITS = {
@@ -48,6 +50,9 @@ function load() {
   if (typeof saved.projectsDir === 'string' && path.isAbsolute(saved.projectsDir)) cfg.projectsDir = saved.projectsDir;
   const p = Number(saved.port);
   if (Number.isInteger(p) && p >= 1024 && p <= 65535) cfg.port = p;
+  if (typeof saved.autosave === 'boolean') cfg.autosave = saved.autosave;
+  const ad = Number(saved.autosaveDelayMs);
+  if (Number.isInteger(ad) && ad >= 500 && ad <= 10000) cfg.autosaveDelayMs = ad;
   if (process.env.LUCID_PORT && Number.isInteger(Number(process.env.LUCID_PORT))) cfg.port = Number(process.env.LUCID_PORT);
   if (process.env.LUCID_PROJECTS) cfg.projectsDir = path.resolve(process.env.LUCID_PROJECTS);
   return cfg;

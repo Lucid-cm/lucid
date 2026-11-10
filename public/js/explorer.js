@@ -2,14 +2,34 @@
 // File explorer + lightweight editor with a small built-in highlighter.
 (function () {
   const st = document.createElement('style');
-  st.textContent = '.tk-c{color:#6b756a}.tk-s{color:#78C99B}.tk-k{color:#FF9B55}.tk-n{color:#FFD5A8}';
+  st.textContent = `.editor{--ed-bg:var(--background);--ed-fg:var(--text-primary);--ed-gut:#566056;--ed-gutbg:transparent;--ed-gutline:var(--border);--ed-sel:var(--sel);--ed-caret:var(--accent-orange);--ed-c:#6b756a;--ed-s:#78C99B;--ed-k:#FF9B55;--ed-n:#FFD5A8;--ed-b:#FFD5A8;--ed-f:#9AD1C4;--ed-o:#929A91}
+.editor[data-theme=monokai]{--ed-bg:#272822;--ed-fg:#F8F8F2;--ed-gut:#90908A;--ed-gutbg:#272822;--ed-gutline:#3E3D32;--ed-sel:#49483E;--ed-caret:#F8F8F0;--ed-c:#75715E;--ed-s:#E6DB74;--ed-k:#F92672;--ed-n:#AE81FF;--ed-b:#AE81FF;--ed-f:#A6E22E;--ed-o:#F92672}
+.editor{background:var(--ed-bg)}.editor .gutter{color:var(--ed-gut);background:var(--ed-gutbg);border-right-color:var(--ed-gutline)}
+.editor .codewrap pre{color:var(--ed-fg)}.editor .codewrap textarea{caret-color:var(--ed-caret)}.editor .codewrap textarea::selection{background:var(--ed-sel)}
+.tk-c{color:var(--ed-c)}.tk-s{color:var(--ed-s)}.tk-k{color:var(--ed-k)}.tk-n{color:var(--ed-n)}.tk-b{color:var(--ed-b)}.tk-f{color:var(--ed-f)}.tk-o{color:var(--ed-o)}`;
   document.head.appendChild(st);
-  const KW = 'const|let|var|function|return|if|else|for|while|class|import|from|export|default|new|await|async|try|catch|throw|switch|case|break|continue|def|elif|None|True|False|in|is|not|and|or|fi|then|do|done|echo|null|true|false|undefined|this|typeof|of|interface|type';
-  const RE = new RegExp('(\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|<!--[\\s\\S]*?-->|(?:^|\\s)#[^\\n]*)|("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)|\\b(' + KW + ')\\b|\\b(\\d+(?:\\.\\d+)?)\\b', 'g');
+  const KW = 'const|let|var|function|return|if|else|for|while|class|import|from|export|default|new|await|async|try|catch|throw|switch|case|break|continue|def|elif|in|is|not|and|or|fi|then|do|done|echo|typeof|of|interface|type|extends|static|public|private|yield|with|as|lambda|pass|raise|except|finally|delete|void';
+  const CONST = 'true|false|null|undefined|NaN|Infinity|this|None|True|False|self';
+  // One pass, first match wins: comment, string, keyword, constant, number, function call, operator.
+  const RE = new RegExp([
+    /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|<!--[\s\S]*?-->|(?:^|\s)#[^\n]*)/,
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)/,
+    new RegExp('\\b(' + KW + ')\\b'),
+    new RegExp('\\b(' + CONST + ')\\b'),
+    /\b(\d+(?:\.\d+)?)\b/,
+    /\b([A-Za-z_$][\w$]*)(?=\()/,
+    /(=>|[=+\-*/%<>!&|^~?]+)/,
+  ].map((r) => r.source).join('|'), 'g');
+  const CLS = [null, 'c', 's', 'k', 'b', 'n', 'f', 'o'];
   const hl = (src, name) => {
     if (src.length > 120000 || /\.(md|txt)$/i.test(name)) return L.esc(src) + '\n';
     let out = '', i = 0, m; RE.lastIndex = 0;
-    while ((m = RE.exec(src))) { out += L.esc(src.slice(i, m.index)); const c = m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n'; out += `<span class="tk-${c}">${L.esc(m[0])}</span>`; i = m.index + m[0].length; }
+    while ((m = RE.exec(src))) {
+      if (!m[0]) { RE.lastIndex++; continue; }
+      out += L.esc(src.slice(i, m.index));
+      let g = 1; while (g < 8 && m[g] === undefined) g++;
+      out += `<span class="tk-${CLS[g]}">${L.esc(m[0])}</span>`; i = m.index + m[0].length;
+    }
     return out + L.esc(src.slice(i)) + '\n';
   };
   const parent = (p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
@@ -55,8 +75,8 @@
   function editor(v, f) {
     const name = f.path.split('/').pop(), ro = f.readOnly;
     L.$('#view').classList.add('editing');
-    v.innerHTML = `<div class="editor-head"><button class="icon-btn" id="e-back" aria-label="Back">${L.ic('up')}</button><span class="path">${L.esc(f.path)}${ro ? ' · read-only (secrets masked)' : ''}</span><span id="e-dirty" class="muted"></span><button class="btn sm primary" id="e-save" ${ro ? 'disabled' : ''}>${L.ic('save', 'sm')} Save</button></div>
-      <div class="editor"><pre class="gutter" id="e-gut"></pre><div class="codewrap"><pre id="e-pre" aria-hidden="true"></pre><textarea id="e-ta" spellcheck="false" autocapitalize="off" autocomplete="off" ${ro ? 'readonly' : ''}></textarea></div></div>`;
+    v.innerHTML = `<div class="editor-head"><button class="icon-btn" id="e-back" aria-label="Back">${L.ic('up')}</button><span class="path">${L.esc(f.path)}${ro ? ' · read-only (secrets masked)' : ''}</span><span id="e-dirty" class="muted"></span><button class="btn sm" id="e-theme" title="Switch editor theme"></button><button class="btn sm primary" id="e-save" ${ro ? 'disabled' : ''}>${L.ic('save', 'sm')} Save</button></div>
+      <div class="editor" data-theme="${L.esc((L.cfg && L.cfg.editorTheme) || 'dark')}"><pre class="gutter" id="e-gut"></pre><div class="codewrap"><pre id="e-pre" aria-hidden="true"></pre><textarea id="e-ta" spellcheck="false" autocapitalize="off" autocomplete="off" ${ro ? 'readonly' : ''}></textarea></div></div>`;
     const ta = L.$('#e-ta'), pre = L.$('#e-pre'), gut = L.$('#e-gut'); ta.value = f.content;
     let n = 0, raf = 0, timer = 0, busy = false, auto = !!(L.cfg && L.cfg.autosave) && !ro;
     const delay = (L.cfg && L.cfg.autosaveDelayMs) || 1500, mark = (t) => { const m = L.$('#e-dirty'); if (m) m.textContent = t; };
@@ -84,6 +104,9 @@
         } else { if (silent === true) mark('autosave failed'); L.fail(e); }
       } finally { busy = false; }
     }
+    const ed = L.$('.editor'), tb = L.$('#e-theme'), label = () => { tb.textContent = ed.dataset.theme === 'monokai' ? 'Monokai' : 'Dark'; };
+    label();
+    tb.onclick = async () => { const next = ed.dataset.theme === 'monokai' ? 'dark' : 'monokai'; ed.dataset.theme = next; label(); try { await L.api('config', { method: 'PUT', body: { editorTheme: next } }); if (L.cfg) L.cfg.editorTheme = next; } catch (e) { L.fail(e); } };
     L.$('#e-save').onclick = save;
     L.$('#e-back').onclick = async () => { if (auto && dirty) await save(true); if (await guard()) { dirty = false; L.go('explorer', { file: null }); } };
   }

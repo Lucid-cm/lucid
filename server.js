@@ -61,7 +61,7 @@ const route = (method, pattern, handler) => routes.push({ method, re: new RegExp
 const str = (v, name) => { if (typeof v !== 'string' || !v) throw new HttpError(400, `Missing ${name}.`); return v; };
 
 route('GET', '/api/session', async () => ({ ok: true, version: require('./package.json').version }));
-route('GET', '/api/config', async () => ({ projectsDir: config.projectsDir, port, host: HOST, exists: fs.existsSync(config.projectsDir), autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs }));
+route('GET', '/api/config', async () => ({ projectsDir: config.projectsDir, port, host: HOST, exists: fs.existsSync(config.projectsDir), autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs, editorTheme: config.editorTheme }));
 route('PUT', '/api/config', async ({ body }) => {
   const patch = {};
   if (body.projectsDir !== undefined) {
@@ -76,9 +76,10 @@ route('PUT', '/api/config', async ({ body }) => {
   }
   if (body.autosave !== undefined) { if (typeof body.autosave !== 'boolean') throw new HttpError(400, 'autosave must be true or false.'); patch.autosave = body.autosave; }
   if (body.autosaveDelayMs !== undefined) { const n = Number(body.autosaveDelayMs); if (!Number.isInteger(n) || n < 500 || n > 10000) throw new HttpError(400, 'Autosave delay must be 500 to 10000 ms.'); patch.autosaveDelayMs = n; }
+  if (body.editorTheme !== undefined) { if (body.editorTheme !== 'dark' && body.editorTheme !== 'monokai') throw new HttpError(400, 'Theme must be dark or monokai.'); patch.editorTheme = body.editorTheme; }
   if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to change.');
   config = cfg.save(patch);
-  return { projectsDir: config.projectsDir, autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs };
+  return { projectsDir: config.projectsDir, autosave: config.autosave, autosaveDelayMs: config.autosaveDelayMs, editorTheme: config.editorTheme };
 });
 route('GET', '/api/config/export', async ({ query }) => {
   const fmt = query.get('format') === 'db' ? 'db' : 'json';

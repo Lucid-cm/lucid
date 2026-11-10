@@ -19,6 +19,7 @@ const DEFAULTS = {
   port: 4173,
   autosave: false,
   autosaveDelayMs: 1500,
+  editorTheme: 'dark',
 };
 
 const LIMITS = {
@@ -53,6 +54,7 @@ function load() {
   if (typeof saved.autosave === 'boolean') cfg.autosave = saved.autosave;
   const ad = Number(saved.autosaveDelayMs);
   if (Number.isInteger(ad) && ad >= 500 && ad <= 10000) cfg.autosaveDelayMs = ad;
+  if (saved.editorTheme === 'dark' || saved.editorTheme === 'monokai') cfg.editorTheme = saved.editorTheme;
   if (process.env.LUCID_PORT && Number.isInteger(Number(process.env.LUCID_PORT))) cfg.port = Number(process.env.LUCID_PORT);
   if (process.env.LUCID_PROJECTS) cfg.projectsDir = path.resolve(process.env.LUCID_PROJECTS);
   return cfg;

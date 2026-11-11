@@ -17,11 +17,18 @@ const { HttpError } = sec;
 
 const PUBLIC = path.join(__dirname, 'public');
 const HOST = '127.0.0.1';
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 let config = cfg.load();
-const secret = sec.newSecret();
+// The launch key is kept on disk (mode 600) so the installed app stays signed in across restarts.
+// To sign every browser out, delete ~/.lucid/secret and run "lucid restart".
+function loadSecret() {
+  const dir = path.dirname(cfg.FILES.state), f = path.join(dir, 'secret');
+  try { const v = fs.readFileSync(f, 'utf8').trim(); if (/^[a-f0-9]{48}$/.test(v)) return v; } catch { /* create below */ }
+  const v = sec.newSecret(); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f, v, { mode: 0o600 }); return v;
+}
+const secret = loadSecret();
 const session = sec.sessionFor(secret);
 let port = config.port;
 let httpServer = null;
@@ -179,7 +186,7 @@ async function handle(req, res) {
     // One-time browser bootstrap: exchange the launcher secret for an HttpOnly session cookie.
     if (url.pathname === '/' && url.searchParams.has('boot')) {
       if (!sec.safeEqual(url.searchParams.get('boot'), secret)) throw new HttpError(403, 'Invalid launch key.');
-      return send(res, 302, '', { Location: '/', 'Set-Cookie': `lucid_session=${session}; HttpOnly; SameSite=Strict; Path=/` });
+      return send(res, 302, '', { Location: '/', 'Set-Cookie': `lucid_session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
     }
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');

@@ -11,7 +11,7 @@
   };
   L.$('#activity').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) L.go(b.dataset.s); });
   L.$('#btn-home').onclick = () => L.go('home');
-  L.$('#btn-menu').onclick = () => document.body.classList.toggle('side-open');
+  L.$('#btn-menu').onclick = () => L.toggleSide();
   L.$('#scrim').onclick = () => document.body.classList.remove('side-open');
   L.$('#btn-search').onclick = () => L.openPalette();
 
@@ -71,6 +71,9 @@
         <label class="muted"><input type="checkbox" id="set-auto" ${c.autosave ? 'checked' : ''}> Autosave files while I type</label>
         <div class="form-row"><label class="muted" for="set-delay">Save after I stop typing for</label><select class="field" id="set-delay">${[[500, '0.5 seconds'], [1500, '1.5 seconds'], [3000, '3 seconds'], [5000, '5 seconds']].map(([v, l]) => `<option value="${v}" ${v === c.autosaveDelayMs ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="actions" style="margin:12px 0 22px"><button class="btn primary" id="set-save">${L.ic('save', 'sm')} Save settings</button></div>
+        <div class="section-title">App</div>
+        <p class="muted">Install LUCID to open it full screen from your home screen, with no browser bars.</p>
+        <div class="actions" style="flex-wrap:wrap;margin-bottom:22px"><button class="btn" id="set-install">${L.ic('plus', 'sm')} Install app</button><button class="btn" id="set-full">${L.ic('files', 'sm')} Toggle full screen</button></div>
         <div class="section-title">Backup and restore</div>
         <p class="muted">Export your LUCID settings (projects folder, port, autosave) to move them to another phone. No tokens, keys or file contents are included.</p>
         <div class="actions" style="flex-wrap:wrap;margin-bottom:22px"><button class="btn" id="set-exp-json">${L.ic('down', 'sm')} Export JSON</button><button class="btn" id="set-exp-db">${L.ic('down', 'sm')} Export .db</button><button class="btn" id="set-imp">${L.ic('up', 'sm')} Import</button><input type="file" id="set-file" accept=".json,.db,application/json" hidden></div>
@@ -89,6 +92,8 @@
         if (!(await L.confirm('Import settings?', 'This replaces your current LUCID settings with the ones in <b>' + L.esc(f.name) + '</b>.', 'Import', false))) return;
         try { const r = await L.api('config/import', { method: 'POST', body: { format: fmt, data: b64(await f.arrayBuffer()) } }); L.cfg = await L.api('config'); L.toast('Imported: ' + r.applied.join(', ') + (r.skipped.length ? ' · skipped: ' + r.skipped.join(', ') : '') + (r.needsRestart ? ' · run "lucid restart" for the new port' : ''), 'ok'); L.state.project = null; L.render(); } catch (er) { L.fail(er); }
       };
+      L.$('#set-install').onclick = async () => { if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) return L.toast('Already running as an installed app', 'ok'); if (L.installEvt) { L.installEvt.prompt(); await L.installEvt.userChoice.catch(() => {}); L.installEvt = null; } else L.dialog({ title: 'Install LUCID', body: 'Open your browser menu (the three dots) and tap <b>Install app</b> or <b>Add to Home screen</b>. If you do not see it, reload this page once and try again.', ok: 'Got it', cancel: 'Close' }); };
+      L.$('#set-full').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { L.toast('Full screen is not available here', 'err'); } };
       L.$('#set-stop').onclick = async () => { if (await L.confirm('Stop LUCID?', 'Managed development servers will be stopped. Run "lucid" to start again.', 'Stop')) { try { await L.api('shutdown', { method: 'POST', body: {} }); } catch { /* expected */ } L.setStatus(false, 'Stopped'); } };
     },
   });

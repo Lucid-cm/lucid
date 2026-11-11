@@ -141,3 +141,34 @@ textarea.field { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .gate { min-height: 100%; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--text-secondary); }
 .gate h2 { color: var(--text-primary); font-size: 18px; margin-bottom: 8px; }
 .gate code { background: var(--surface); border: 1px solid var(--border); padding: 2px 7px; border-radius: 4px; color: var(--accent); }
+
+/* ---- Split editor panes ---- */
+.edsplit { flex: 1; min-height: 0; display: flex; }
+.edsplit.sp-row { flex-direction: row; } .edsplit.sp-col { flex-direction: column; }
+.pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.pane .editor { flex: 1; min-height: 0; }
+.pane .editor-head { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+.pane .editor-head .btn, .pane .editor-head .icon-btn, .pane .editor-head .st { flex: none; }
+.pane .editor-head .path { min-width: 56px; }
+.pane:focus-within .editor-head { box-shadow: inset 0 -2px var(--accent-orange); }
+.divider { flex: none; position: relative; z-index: 2; touch-action: none; }
+.sp-row > .divider { width: 16px; cursor: col-resize; margin: 0 -4px; }
+.sp-col > .divider { height: 16px; cursor: row-resize; margin: -4px 0; }
+.divider::after { content: ""; position: absolute; background: #343b34; border-radius: 2px; }
+.sp-row > .divider::after { left: 7px; top: 0; bottom: 0; width: 2px; }
+.sp-col > .divider::after { top: 7px; left: 0; right: 0; height: 2px; }
+.divider:active::after { background: var(--accent-orange); }
+
+/* ---- Terminal: input pinned on top, newest output first ---- */
+.term2 { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.t-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex: none; background: var(--sidebar); border-bottom: 1px solid var(--border); }
+.t-ps { color: var(--accent-orange); font: 12.5px var(--font-mono); white-space: nowrap; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+.t-top input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: 16px var(--font-mono); outline: none; }
+.t-top input:focus { border-color: var(--accent-orange); }
+.t-top .btn { height: 44px; padding: 0 16px; flex: none; }
+.t-chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px; flex: none; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.chip { flex: none; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 17px; color: var(--text-secondary); font: 12.5px var(--font-mono); white-space: nowrap; }
+.chip:active { background: var(--surface-hover); color: var(--text-primary); }
+.t-out { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 16px; font: 12.5px/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-word; }
+.t-out .blk { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.t-out .cmd { color: var(--accent); } .t-out .err { color: var(--danger); } .t-out .dim { color: var(--text-secondary); }

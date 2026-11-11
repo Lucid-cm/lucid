@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#090A09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#090A09">
 <title>LUCID</title>
@@ -48,7 +53,7 @@
 </svg>
 
 <header id="topbar">
-  <button class="icon-btn only-mobile" id="btn-menu" aria-label="Toggle sidebar"><svg class="ic"><use href="#i-menu"/></svg></button>
+  <button class="icon-btn" id="btn-menu" aria-label="Toggle sidebar"><svg class="ic"><use href="#i-menu"/></svg></button>
   <button class="brand" id="btn-home" aria-label="LUCID home"><span class="mark" aria-hidden="true"></span><span class="word">LUCID</span></button>
   <button class="searchbox" id="btn-search" aria-label="Search and commands">
     <svg class="ic"><use href="#i-search"/></svg>

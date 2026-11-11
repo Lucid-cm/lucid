@@ -1,14 +1,17 @@
 'use strict';
 // Bottom panel: restricted terminal, activity logs, system info.
 (function () {
-  let tab = 'terminal'; const hist = []; let hi = 0; const out = [{ cls: 'dim', t: 'LUCID restricted command runner. Type "help". This is not a full shell; an interactive terminal is a planned enhancement.' }];
+  let tab = 'terminal'; const hist = []; let hi = 0; const blocks = [{ cmd: null, cls: 'dim', t: 'LUCID restricted command runner. Tap a command below or type "help". This is not a full shell; an interactive terminal is a planned enhancement.' }];
   const TABS = [['terminal', 'Terminal'], ['servers', 'Server activity'], ['git', 'Git activity'], ['system', 'System']];
   const line = (e) => `<div class="${e.cls || ''}">${L.esc(e.t)}</div>`;
+  const CHIPS = ['ls', 'pwd', 'git status', 'git log', 'git branch', 'node --version', 'gh auth status', 'help'];
+  const blockHtml = (b) => `<div class="blk">${b.cmd ? `<div class="cmd">${L.esc(b.where || '~')} $ ${L.esc(b.cmd)}</div>` : ''}<div class="${b.cls || ''}">${L.esc(b.t)}</div></div>`;
+  const drawOut = () => { const o = L.$('#t-out'); if (o) o.innerHTML = blocks.slice().reverse().map(blockHtml).join('') || '<div class="dim">Nothing here yet.</div>'; };
   async function run(cmd) {
-    out.push({ cls: 'cmd', t: `${L.state.project || '~'} $ ${cmd}` }); hist.push(cmd); hi = hist.length; draw();
-    try { const r = await L.api('terminal', { method: 'POST', body: { project: L.state.project || '', command: cmd } }); out.push({ cls: r.code ? 'err' : '', t: r.output }); if (r.openPanel) L.go(r.openPanel); }
-    catch (e) { out.push({ cls: 'err', t: e.message }); }
-    draw(); const b = L.$('#panel-body'); b.scrollTop = b.scrollHeight;
+    const b = { cmd, where: L.state.project || '~', cls: 'dim', t: 'running…' }; blocks.push(b); hist.push(cmd); hi = hist.length; drawOut();
+    try { const r = await L.api('terminal', { method: 'POST', body: { project: L.state.project || '', command: cmd } }); b.t = (r.output || '').replace(/\n+$/, '') || '(no output)'; b.cls = r.code ? 'err' : ''; if (r.openPanel) L.go(r.openPanel); }
+    catch (e) { b.t = e.message; b.cls = 'err'; }
+    drawOut();
   }
   async function system() {
     const s = await L.api('system'), m = s.memory, tag = (k) => `<span class="tag ${k}">${k}</span>`;
@@ -19,11 +22,15 @@
     head.innerHTML = TABS.map(([id, l]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-t="${id}">${l}</button>`).join('');
     L.$('#panel-actions').innerHTML = tab === 'terminal' || tab === 'servers' || tab === 'git' ? `<button class="icon-btn" id="p-clear" aria-label="Clear output" title="Clear output">${L.ic('trash')}</button>` : `<button class="icon-btn" id="p-clear" aria-label="Refresh">${L.ic('refresh')}</button>`;
     if (tab === 'terminal') {
-      const keep = L.$('#t-in') ? L.$('#t-in').value : '';
-      body.innerHTML = `<div class="term"><div class="term-out">${out.map(line).join('')}</div><form class="term-in" id="t-form" autocomplete="off"><span class="muted">$</span><input id="t-in" value="${L.esc(keep)}" placeholder="command" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;background:none;border:0;color:inherit;font:inherit;outline:none"></form></div>`;
-      const inp = L.$('#t-in');
-      L.$('#t-form').onsubmit = (e) => { e.preventDefault(); const c = inp.value.trim(); inp.value = ''; if (c) run(c); };
-      inp.onkeydown = (e) => { if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); inp.value = hist[hi]; e.preventDefault(); } else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; } };
+      if (!L.$('.term2', body)) {
+        body.innerHTML = `<div class="term2"><form class="t-top" id="t-form" autocomplete="off"><span class="t-ps">${L.esc(L.state.project || '~')} $</span><input id="t-in" placeholder="Type a command" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn primary" type="submit">Run</button></form><div class="t-chips" id="t-chips">${CHIPS.map((c) => `<button type="button" class="chip" data-c="${L.esc(c)}">${L.esc(c)}</button>`).join('')}</div><div id="t-out" class="t-out"></div></div>`;
+        const inp = L.$('#t-in');
+        L.$('#t-form').onsubmit = (e) => { e.preventDefault(); const c = inp.value.trim(); inp.value = ''; if (c) run(c); inp.focus(); };
+        inp.onkeydown = (e) => { if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); inp.value = hist[hi]; e.preventDefault(); } else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; } };
+        const chips = L.$('#t-chips'); chips.addEventListener('pointerdown', (e) => e.preventDefault());
+        chips.addEventListener('click', (e) => { const c = e.target.closest('[data-c]'); if (c) run(c.dataset.c); });
+      }
+      L.$('.t-ps', body).textContent = (L.state.project || '~') + ' $'; drawOut();
     } else if (tab === 'system') { body.innerHTML = '<div class="pad muted">Loading…</div>'; try { body.innerHTML = await system(); } catch (e) { body.innerHTML = `<div class="pad notice">${L.esc(e.message)}</div>`; } }
     else { const a = L.logs[tab]; body.innerHTML = `<div class="term"><div class="term-out">${a.map((e) => line({ cls: e.code ? 'err' : '', t: `[${e.t.toLocaleTimeString()}] ${e.text}` })).join('') || '<div class="dim">No activity yet.</div>'}</div></div>`; }
   }
@@ -32,7 +39,7 @@
   L.togglePanel = () => document.body.classList.contains('panel-open') ? document.body.classList.remove('panel-open') : L.openPanel();
   L.$('#btn-panel').onclick = L.togglePanel;
   L.$('#panel-close').onclick = () => document.body.classList.remove('panel-open');
-  L.$('#panel').addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; draw(); } else if (e.target.closest('#p-clear')) { if (tab === 'terminal') out.length = 0; else if (tab !== 'system') L.logs[tab].length = 0; draw(); } });
+  L.$('#panel').addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; draw(); } else if (e.target.closest('#p-clear')) { if (tab === 'terminal') blocks.length = 0; else if (tab !== 'system') L.logs[tab].length = 0; draw(); } });
 })();
 
 // Floating window behaviour for the panel: drag by the grip, resize from the corner, minimise, dock back.
@@ -45,6 +52,9 @@
 #panel-rz{display:none;position:absolute;right:0;bottom:0;width:30px;height:30px;touch-action:none;cursor:nwse-resize;z-index:2;background:linear-gradient(135deg,transparent 52%,#566056 52%,#566056 60%,transparent 60%,transparent 72%,#566056 72%,#566056 80%,transparent 80%)}
 #panel.floating #panel-rz{display:block}.sb-m{font-size:13px}`;
   document.head.appendChild(st);
+  const st2 = document.createElement('style');
+  st2.textContent = `.term2{display:flex;flex-direction:column;min-height:100%}.t-top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--border)}.t-ps{color:var(--accent-orange);white-space:nowrap;font:13px var(--font-mono);max-width:34%;overflow:hidden;text-overflow:ellipsis}#t-in{flex:1;min-width:0;height:44px;padding:0 12px;font:16px var(--font-mono);background:var(--background);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;outline:none}#t-in:focus{border-color:var(--accent-orange)}.t-top .btn{height:44px;min-width:64px}.t-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;scrollbar-width:none}.chip{flex:none;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text-secondary);font:12px var(--font-mono)}.chip:active{background:var(--surface-hover);color:var(--text-primary)}.t-out{padding:4px 12px 14px;font:12.5px/1.5 var(--font-mono);white-space:pre-wrap;word-break:break-word}.t-out .blk{padding:6px 0;border-bottom:1px solid var(--border)}.t-out .cmd{color:var(--accent)}.t-out .err{color:var(--danger)}.t-out .dim{color:var(--text-secondary)}`;
+  document.head.appendChild(st2);
   const grip = document.createElement('div'); grip.id = 'panel-grip'; grip.title = 'Drag to move the panel'; grip.setAttribute('aria-label', 'Drag panel'); grip.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3" stroke-linecap="round"/></svg>';
   const rz = document.createElement('div'); rz.id = 'panel-rz'; rz.title = 'Drag to resize'; P.appendChild(rz);
   const mk = (id, icon, label) => { const b = document.createElement('button'); b.className = 'icon-btn'; b.id = id; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = L.ic(icon); return b; };

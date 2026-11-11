@@ -54,18 +54,37 @@ L.drag = (el, start, move, end) => el.addEventListener('pointerdown', (e) => {
 });
 
 L.section = (id, def) => { L.sections[id] = def; };
+// Sidebar visibility on wide layouts: hidden by the user, or automatically while a file is open.
+L.sideHidden = (() => { try { return localStorage.getItem('lucid.sidehide') === '1'; } catch { return false; } })();
+L.isMobile = () => matchMedia('(max-width: 760px)').matches;
+L.applySide = () => {
+  const s = L.sections[L.state.section] || {}, editing = L.state.section === 'explorer' && !!L.state.file;
+  if (!editing) L.sideEditOpen = false;
+  $('#shell').classList.toggle('side-closed', !s.side || L.sideHidden || (editing && !L.sideEditOpen));
+};
+L.toggleSide = () => {
+  if (L.isMobile()) return document.body.classList.toggle('side-open');
+  const editing = L.state.section === 'explorer' && !!L.state.file;
+  if (editing) L.sideEditOpen = !L.sideEditOpen; else { L.sideHidden = !L.sideHidden; try { localStorage.setItem('lucid.sidehide', L.sideHidden ? '1' : '0'); } catch { /* ignore */ } }
+  L.applySide();
+};
 L.refresh = () => L.render();
 L.render = async () => {
   const s = L.sections[L.state.section]; if (!s) return;
   L.clearTimers(); $('#view').classList.remove('editing');
   L.renderNav && L.renderNav();
   const sb = $('#side-body'); $('#side-title').textContent = s.label; $('#side-actions').innerHTML = '';
-  $('#shell').classList.toggle('side-closed', !s.side);
+  L.applySide();
   if (s.side && s.sidebar) { try { await s.sidebar(sb, $('#side-actions')); } catch (e) { sb.innerHTML = `<div class="empty">${esc(e.message)}</div>`; } } else sb.innerHTML = '';
   const v = $('#view'); v.scrollTop = 0;
   try { await s.render(v); } catch (e) { v.innerHTML = `<div class="pad"><div class="notice">${esc(e.message)}</div></div>`; }
 };
 L.go = (section, patch = {}) => { Object.assign(L.state, { section }, patch); document.body.classList.remove('side-open'); L.render(); };
+
+// PWA: installable, opens full screen from the home screen.
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); L.installEvt = e; });
+window.addEventListener('appinstalled', () => { L.installEvt = null; });
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 document.addEventListener('DOMContentLoaded', async () => {
   try { await L.api('session'); } catch (e) { $('#view').innerHTML = `<div class="gate"><h2>LUCID</h2><p class="muted">${esc(e.message)}</p></div>`; return; }

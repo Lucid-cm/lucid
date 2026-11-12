@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
 const sio = require('./lib/settings-io');
+const importer = require('./lib/importer');
 const sec = require('./lib/security');
 const projects = require('./lib/projects');
 const fsx = require('./lib/filesystem');
@@ -47,6 +48,16 @@ function send(res, status, body, headers = {}) {
   res.end(data);
 }
 
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length'] || 0) > max) return reject(new HttpError(413, `Upload is larger than ${Math.round(max / 1048576)} MB.`));
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new HttpError(413, `Upload is larger than ${Math.round(max / 1048576)} MB.`)); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const len = Number(req.headers['content-length'] || 0);
@@ -64,7 +75,7 @@ function readBody(req) {
 
 // ---- API routes ------------------------------------------------------------
 const routes = [];
-const route = (method, pattern, handler) => routes.push({ method, re: new RegExp('^' + pattern + '$'), handler });
+const route = (method, pattern, handler, opts = {}) => routes.push({ method, re: new RegExp('^' + pattern + '$'), handler, raw: !!opts.raw });
 const str = (v, name) => { if (typeof v !== 'string' || !v) throw new HttpError(400, `Missing ${name}.`); return v; };
 
 route('GET', '/api/session', async () => ({ ok: true, version: require('./package.json').version }));
@@ -148,6 +159,9 @@ route('POST', '/api/servers/start', async ({ body }) => servers.start(root(), st
 route('POST', '/api/servers/stop', async ({ body }) => servers.stop(str(body.id, 'id')));
 route('GET', '/api/servers/([a-f0-9]{8})/logs', async ({ m, query }) => { const s = query.get('since'); return servers.logs(m[1], s === null ? undefined : Number(s)); });
 
+route('GET', '/api/import/browse', async ({ query }) => importer.browse(query.get('path') || ''));
+route('POST', '/api/import/phone', async ({ body }) => importer.fromPhone(root(), str(body.path, 'path')));
+route('POST', '/api/import/zip', async ({ body, query }) => { if (!body.length) throw new HttpError(400, 'Empty upload.'); return importer.fromZipBuffer(root(), body, query.get('name') || 'imported'); }, { raw: true });
 route('POST', '/api/terminal', async ({ body }) => terminal.run(root(), body.project || '', body.command));
 route('POST', '/api/shutdown', async () => { setTimeout(() => shutdown('api'), 100); return { ok: true }; });
 
@@ -157,11 +171,12 @@ async function handleApi(req, res, url) {
   if (!authed) throw new HttpError(401, 'Session required. Run "lucid open" in Termux.');
   if (req.headers['x-lucid'] !== '1') throw new HttpError(403, 'Missing X-Lucid header.');
   const needsBody = req.method !== 'GET' && req.method !== 'DELETE';
-  const body = needsBody ? await readBody(req) : {};
   for (const r of routes) {
     if (r.method !== req.method) continue;
     const m = url.pathname.match(r.re);
-    if (m) return send(res, 200, await r.handler({ m, body, query: url.searchParams, method: req.method }));
+    if (!m) continue;
+    const body = r.raw ? await readRaw(req, cfg.LIMITS.maxUploadBytes) : needsBody ? await readBody(req) : {};
+    return send(res, 200, await r.handler({ m, body, query: url.searchParams, method: req.method }));
   }
   throw new HttpError(404, 'Unknown API route.');
 }

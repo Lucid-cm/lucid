@@ -31,6 +31,7 @@
         <button class="searchbox" id="h-search" style="margin:14px 0">${L.ic('search')}<span>Search projects, files and commands</span></button>
         <div class="qa">
           <button class="btn primary" data-a="new">${L.ic('plus', 'sm')} New project</button>
+          <button class="btn" data-a="import">${L.ic('up', 'sm')} Import project</button>
           <button class="btn" data-a="open">${L.ic('folder', 'sm')} Open project</button>
           <button class="btn" data-a="files">${L.ic('files', 'sm')} Browse files</button>
           <button class="btn" data-a="server">${L.ic('play', 'sm')} Start server</button>
@@ -54,7 +55,7 @@
         if (e.target.closest('#h-search')) return L.openPalette();
         const r = e.target.closest('[data-p]'); if (r) return L.go('explorer', { project: r.dataset.p, dir: r.dataset.p, file: null });
         const a = e.target.closest('[data-a]'); if (!a) return;
-        ({ new: () => L.newProject(), open: () => L.go('projects'), files: () => L.go('explorer'), server: () => L.go('servers'), github: () => L.go('github') })[a.dataset.a]();
+        ({ new: () => L.newProject(), import: () => L.importProject(), open: () => L.go('projects'), files: () => L.go('explorer'), server: () => L.go('servers'), github: () => L.go('github') })[a.dataset.a]();
       };
     },
   });

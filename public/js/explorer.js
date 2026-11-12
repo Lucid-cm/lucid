@@ -131,6 +131,7 @@
     const sync = () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
     const me = { f, ta, slot, mark, cancel: () => clearTimeout(timer), flush: async () => { if (auto && dirtySet.has(slot)) await save(true); } };
     PANES.push(me); paint();
+    if (L.attachScroll) L.attachScroll(q('.editor'), ta);
     ta.addEventListener('input', () => {
       dirtySet.add(slot); mark(auto ? 'autosave pending…' : 'unsaved'); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
       if (auto) { clearTimeout(timer); timer = setTimeout(() => save(true), delay); }
@@ -144,7 +145,8 @@
       if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); }
     });
     async function save(silent) {
-      if (ro || busy) return; clearTimeout(timer); busy = true; const text = ta.value;
+      if (ro || busy) return; clearTimeout(timer);
+      busy = true; const text = ta.value;
       try {
         const r = await L.api('fs/write', { method: 'PUT', body: { path: f.path, content: text, mtime: f.mtime } }); f.mtime = r.mtime;
         const still = ta.value !== text; if (still) dirtySet.add(slot); else dirtySet.delete(slot);

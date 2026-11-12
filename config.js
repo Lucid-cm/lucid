@@ -24,6 +24,7 @@ const DEFAULTS = {
 
 const LIMITS = {
   maxBodyBytes: 2 * 1024 * 1024, // JSON request bodies
+  maxUploadBytes: 100 * 1024 * 1024, // ZIP uploads
   maxFileBytes: 1024 * 1024,     // editable file size
   portScanRange: 20,             // 4173..4193 when the default is busy
   logTailBytes: 64 * 1024,

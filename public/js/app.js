@@ -53,10 +53,23 @@ L.drag = (el, start, move, end) => el.addEventListener('pointerdown', (e) => {
   el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 });
 
+// Bottom sheet (used by Import and other pickers).
+L.sheet = ({ title, render }) => {
+  const root = document.createElement('div'); root.className = 'sheet-back';
+  root.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><b class="truncate">${esc(title)}</b><button class="icon-btn" aria-label="Close">${ic('close')}</button></div><div class="sheet-body"></div></div>`;
+  document.body.appendChild(root);
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = () => { root.remove(); document.removeEventListener('keydown', key, true); };
+  document.addEventListener('keydown', key, true);
+  root.addEventListener('click', (e) => { if (e.target === root || e.target.closest('.sheet-head .icon-btn')) close(); });
+  render(root.querySelector('.sheet-body'), close);
+  return close;
+};
+
 L.section = (id, def) => { L.sections[id] = def; };
 // Sidebar visibility on wide layouts: hidden by the user, or automatically while a file is open.
 L.sideHidden = (() => { try { return localStorage.getItem('lucid.sidehide') === '1'; } catch { return false; } })();
-L.isMobile = () => matchMedia('(max-width: 760px)').matches;
+L.isMobile = () => true; // mobile-only for now
 L.applySide = () => {
   const s = L.sections[L.state.section] || {}, editing = L.state.section === 'explorer' && !!L.state.file;
   if (!editing) L.sideEditOpen = false;

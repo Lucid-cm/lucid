@@ -2,7 +2,8 @@
 @media (max-width: 900px) { .two { grid-template-columns: 1fr; } .hide-narrow-md { display: none; } }
 @media (hover: none) { .hide-touch { display: none; } }
 
-@media (max-width: 760px) {
+/* LUCID is mobile-only for now: this layout applies on every screen size. */
+@media all {
   :root { --topbar-h: 48px; }
   .only-mobile { display: inline-grid; }
   .hide-narrow { display: none; }

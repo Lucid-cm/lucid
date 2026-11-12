@@ -5,7 +5,7 @@
   let items = [], sel = 0, cache = null;
   const needProject = (fn) => () => L.state.project ? fn() : L.toast('Open a project first', 'err');
   const base = () => [
-    ['Open project', 'Projects', () => L.go('projects')], ['Create project', 'Projects', () => L.newProject()],
+    ['Open project', 'Projects', () => L.go('projects')], ['Create project', 'Projects', () => L.newProject()], ['Import project (ZIP or phone folder)', 'Projects', () => L.importProject()],
     ['Open GitHub', 'GitHub', () => L.go('github')], ['View Git status', 'Git', () => L.go('git')],
     ['Start development server', 'Servers', () => L.go('servers')],
     ['Stop development server', 'Servers', () => L.go('servers')],

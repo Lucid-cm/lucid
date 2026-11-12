@@ -33,5 +33,16 @@ Ctrl+K (or the search button) opens the command palette. The terminal icon opens
 ## Implemented
 Launcher and installer, dashboard with measured/estimated/unavailable labelling, project explorer (search, create, rename, delete), file browser and editor (highlighting, Ctrl+S, conflict detection), Git (status, stage, unstage, commit, pull, push, diff, log, branches, discard), GitHub status and repo list, dev server manager with logs, command palette, restricted terminal, system panel, settings.
 
+## Importing projects (v1.2)
+- **Home > Import project** (or Projects > Import): choose a ZIP from your phone, or browse phone storage and import a folder or ZIP. Folder browsing needs `termux-setup-storage` once.
+- ZIPs are unpacked safely: unsafe paths, symlinks, password-protected and oversized archives are refused; a failed import leaves nothing behind. Limits: 100 MB ZIP, 300 MB / 20,000 files unpacked. `node_modules` is skipped when importing a folder.
+- Phone storage is read-only to LUCID; imports are always copies. Existing projects are never overwritten (a `-2` suffix is added).
+
+## Mobile-only
+LUCID uses the phone layout on every screen size for now (bottom navigation, slide-out explorer).
+
+## Editor scrolling
+Touch scrolling is vertical-only (no diagonal drifting, no bounce). A slider beside the line numbers jumps through long files with a "Line N / total" indicator, a slider along the bottom moves through long lines, and the current line is highlighted next to its number.
+
 ## Deferred
 Interactive PTY terminal, in-editor undo history beyond the browser's, multi-file search UI, tabbed multi-file editing, port change from Settings (edit ~/.lucid/config.json).
